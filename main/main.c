@@ -22,9 +22,9 @@
 
 static const char *TAG = "d_ark";
 
-#define INPUT_QUEUE_DEPTH   12
+#define INPUT_QUEUE_DEPTH   16
 #define GAME_TICK_MS        100
-#define BATTERY_POLL_TICKS  50   /* poll battery every 5 s */
+#define BATTERY_POLL_TICKS  50
 #define KEY_GUARD_MAX_US    (10LL * 1000 * 1000)
 
 typedef struct {
@@ -62,28 +62,23 @@ static bool map_button_to_input(const dark_model_t *m, const btn_msg_t *msg,
         return true;
     }
 
-    // Use immediate press edge for fast timing/mashing screens
-    const bool fast_mode = (m->screen == DARK_SCREEN_TRAIN ||
-                            m->screen == DARK_SCREEN_BATTLE_CHARGE);
+    const bool fast_mode = (m->screen == DARK_SCREEN_BATTLE_CLASH ||
+                            m->screen == DARK_SCREEN_TRAINING);
     if (fast_mode) {
         if (msg->ev != BSP_BTN_PRESS) return false;
     } else {
         if (msg->ev != BSP_BTN_CLICK) return false;
     }
 
-    if (msg->btn == BSP_BTN_UP) {
-        *out = DARK_INPUT_UP;
-        return true;
-    }
-    if (msg->btn == BSP_BTN_DOWN) {
-        *out = DARK_INPUT_DOWN;
-        return true;
-    }
-    if (msg->btn == BSP_BTN_OK) {
-        *out = DARK_INPUT_OK;
-        return true;
-    }
+    if (msg->btn == BSP_BTN_UP) { *out = DARK_INPUT_UP; return true; }
+    if (msg->btn == BSP_BTN_DOWN) { *out = DARK_INPUT_DOWN; return true; }
+    if (msg->btn == BSP_BTN_OK) { *out = DARK_INPUT_OK; return true; }
     return false;
+}
+
+static void apply_hw_settings(const dark_model_t *m) {
+    bsp_display_backlight(dark_brightness_pct(m->brightness_level));
+    dark_audio_set_volume(dark_volume_pct(m->volume_level));
 }
 
 static void game_task(void *arg) {
@@ -93,10 +88,9 @@ static void game_task(void *arg) {
 
     for (;;) {
         btn_msg_t msg;
-        TickType_t wait_ticks = pdMS_TO_TICKS(GAME_TICK_MS);
         bool had_input = false;
 
-        if (xQueueReceive(s_input_queue, &msg, wait_ticks) == pdTRUE) {
+        if (xQueueReceive(s_input_queue, &msg, pdMS_TO_TICKS(GAME_TICK_MS)) == pdTRUE) {
             do {
                 dark_input_t in;
                 if (map_button_to_input(&s_model, &msg, &in)) {
@@ -120,6 +114,10 @@ static void game_task(void *arg) {
             continue;
         }
 
+        if (dark_take_settings_dirty(&s_model)) {
+            apply_hw_settings(&s_model);
+        }
+
         dark_sfx_t sfx = dark_take_sfx(&s_model);
         if (sfx != DARK_SFX_NONE) {
             dark_audio_play(sfx);
@@ -137,7 +135,7 @@ static void game_task(void *arg) {
 }
 
 void app_main(void) {
-    ESP_LOGI(TAG, "D-ARK -25th COLOR EVOLUTION- (Takato Matsuda Ver.) starting");
+    ESP_LOGI(TAG, "D-ARK -25th COLOR EVOLUTION- (Takato Ver.) starting");
 
     const uint32_t wake_causes = esp_sleep_get_wakeup_causes();
     if (wake_causes & (1u << ESP_SLEEP_WAKEUP_GPIO)) {
@@ -151,20 +149,16 @@ void app_main(void) {
                  BSP_LCD_MOSI, BSP_LCD_SCLK, BSP_LCD_CS, BSP_LCD_DC, BSP_LCD_BL);
         return;
     }
-    bsp_display_backlight(100);
 
     dark_init(&s_model, esp_random());
 
     if (dark_store_init() == ESP_OK) {
-        if (dark_store_load(&s_model)) {
-            ESP_LOGI(TAG, "Loaded saved partner: %s LV.%u",
-                     dark_form_info(s_model.base_form)->name, (unsigned)s_model.level);
-        }
+        (void)dark_store_load(&s_model);
     }
 
-    if (dark_audio_init() != ESP_OK) {
-        ESP_LOGW(TAG, "Audio unavailable; continuing silently");
-    }
+    (void)dark_audio_init();
+    apply_hw_settings(&s_model);
+    (void)dark_take_settings_dirty(&s_model);
 
     s_battery_ok = (bsp_battery_init() == ESP_OK);
     if (s_battery_ok) {
@@ -172,14 +166,9 @@ void app_main(void) {
     }
 
     s_input_queue = xQueueCreate(INPUT_QUEUE_DEPTH, sizeof(btn_msg_t));
-    if (!s_input_queue) {
-        ESP_LOGE(TAG, "Failed to create input queue");
-        return;
-    }
+    if (!s_input_queue) return;
 
-    if (bsp_button_init(on_key, NULL) != ESP_OK) {
-        ESP_LOGE(TAG, "Button init failed");
-    } else if (s_key_guard.armed) {
+    if (bsp_button_init(on_key, NULL) == ESP_OK && s_key_guard.armed) {
         const bool released = bsp_button_read_mv() >= BSP_BTN_MV_RELEASED_MIN;
         key_guard_sync_released(&s_key_guard, released);
     }
@@ -190,7 +179,5 @@ void app_main(void) {
         s_input_ready = true;
     }
 
-    if (xTaskCreate(game_task, "dark_game", 4096, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Failed to start game task");
-    }
+    (void)xTaskCreate(game_task, "dark_game", 4096, NULL, 5, NULL);
 }
