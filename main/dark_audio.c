@@ -44,8 +44,7 @@ static void play_tone(uint16_t freq_hz, uint16_t ms) {
                 phase++;
             }
         }
-        size_t written = 0;
-        (void)bsp_audio_write(buf, n * sizeof(int16_t), &written, 200);
+        (void)bsp_audio_write(buf, n * sizeof(int16_t));
         total_samples -= n;
     }
 }
@@ -162,7 +161,7 @@ esp_err_t dark_audio_init(void) {
         return err;
     }
     (void)bsp_audio_set_format(AUDIO_SR, 16, 1);
-    (void)bsp_audio_set_volume(s_volume_pct);
+    bsp_audio_set_volume(s_volume_pct);
     s_audio_ok = true;
 
     s_sfx_queue = xQueueCreate(AUDIO_QUEUE_LEN, sizeof(dark_sfx_t));
@@ -179,7 +178,7 @@ void dark_audio_set_volume(uint8_t pct) {
     if (pct > 100U) pct = 100U;
     s_volume_pct = pct;
     if (s_audio_ok) {
-        (void)bsp_audio_set_volume(pct);
+        bsp_audio_set_volume(pct);
     }
 }
 
