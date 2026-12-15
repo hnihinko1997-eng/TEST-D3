@@ -624,21 +624,6 @@ void dark_ui_render(const dark_model_t *m, int battery_soc) {
         case DARK_SCREEN_SETTING: {
             lv_label_set_text(s_top_lbl, "SETTINGS");
             lv_label_set_text(s_sub_lbl, "D-ARK 25TH");
-            snprintf(buf, sizeof(buf),
-                     "%c BRIGHT: %u%%\n"
-                     "%c VOLUME: %s%u%s\n"
-                     "%c AUTO STEP: %s\n"
-                     "%c RESET ALL",
-                     (m->sub_cursor == 0U) ? '>' : ' ',
-                     (unsigned)dark_brightness_pct(m->brightness_level),
-                     (m->sub_cursor == 1U) ? '>' : ' ',
-                     (m->volume_level == 0U) ? "MUTE" : "",
-                     (unsigned)((m->volume_level == 0U) ? 0U : dark_volume_pct(m->volume_level)),
-                     (m->volume_level == 0U) ? "" : "%",
-                     (m->sub_cursor == 2U) ? '>' : ' ',
-                     m->auto_walk_enabled ? "ON" : "PAUSED",
-                     (m->sub_cursor == 3U) ? '>' : ' ');
-            // Clean up "MUTE0" -> "MUTE"
             if (m->volume_level == 0U) {
                 snprintf(buf, sizeof(buf),
                          "%c BRIGHT: %u%%\n"
@@ -648,6 +633,19 @@ void dark_ui_render(const dark_model_t *m, int battery_soc) {
                          (m->sub_cursor == 0U) ? '>' : ' ',
                          (unsigned)dark_brightness_pct(m->brightness_level),
                          (m->sub_cursor == 1U) ? '>' : ' ',
+                         (m->sub_cursor == 2U) ? '>' : ' ',
+                         m->auto_walk_enabled ? "ON" : "PAUSED",
+                         (m->sub_cursor == 3U) ? '>' : ' ');
+            } else {
+                snprintf(buf, sizeof(buf),
+                         "%c BRIGHT: %u%%\n"
+                         "%c VOLUME: %u%%\n"
+                         "%c AUTO STEP: %s\n"
+                         "%c RESET ALL",
+                         (m->sub_cursor == 0U) ? '>' : ' ',
+                         (unsigned)dark_brightness_pct(m->brightness_level),
+                         (m->sub_cursor == 1U) ? '>' : ' ',
+                         (unsigned)dark_volume_pct(m->volume_level),
                          (m->sub_cursor == 2U) ? '>' : ' ',
                          m->auto_walk_enabled ? "ON" : "PAUSED",
                          (m->sub_cursor == 3U) ? '>' : ' ');
@@ -675,11 +673,10 @@ void dark_ui_render(const dark_model_t *m, int battery_soc) {
         case DARK_SCREEN_BATTLE_RULE: {
             lv_label_set_text(s_top_lbl, "BATTLE RULE");
             lv_label_set_text(s_sub_lbl, ei->name);
-            snprintf(buf, sizeof(buf),
-                     m->battle_rule == DARK_RULE_MASH
-                         ? "RULE: MASH!\nTAP OK FAST DURING\nATTACK CLASH!"
-                         : "RULE: FOLLOW!\nPRESS SHOWN ARROWS\n(UP/DN/OK) IN 2s!");
-            lv_label_set_text(s_info_lbl, buf);
+            lv_label_set_text(s_info_lbl,
+                m->battle_rule == DARK_RULE_MASH
+                    ? "RULE: MASH!\nTAP OK FAST DURING\nATTACK CLASH!"
+                    : "RULE: FOLLOW!\nPRESS SHOWN ARROWS\n(UP/DN/OK) IN 2s!");
             lv_obj_set_pos(s_info_lbl, 22, 70);
             lv_obj_remove_flag(s_info_lbl, LV_OBJ_FLAG_HIDDEN);
             lv_label_set_text(s_footer, "OK:START BATTLE");
@@ -788,14 +785,18 @@ void dark_ui_render(const dark_model_t *m, int battery_soc) {
         case DARK_SCREEN_BATTLE_RESULT: {
             lv_label_set_text(s_top_lbl, m->battle_won ? "VICTORY!!" : "DEFEATED...");
             lv_label_set_text(s_sub_lbl, m->battle_won ? bfi->name : "PARTNER HURT");
-            snprintf(buf, sizeof(buf),
-                     m->battle_won
-                         ? "BOND: %u / %u\nWIN RATE: %u%%\n%s"
-                         : "USE RECOVER MENU\nTO HEAL PARTNER!\nWIN RATE: %u%%",
-                     m->battle_won ? (unsigned)m->bond_memory : (unsigned)dark_win_rate(m),
-                     (unsigned)DARK_BOND_PER_STAGE,
-                     (unsigned)dark_win_rate(m),
-                     m->is_boss_battle ? "AREA BOSS CLEARED!" : "NEXT: BOSS ROUND!");
+            if (m->battle_won) {
+                snprintf(buf, sizeof(buf),
+                         "BOND: %u / %u\nWIN RATE: %u%%\n%s",
+                         (unsigned)m->bond_memory,
+                         (unsigned)DARK_BOND_PER_STAGE,
+                         (unsigned)dark_win_rate(m),
+                         m->is_boss_battle ? "AREA BOSS CLEARED!" : "NEXT: BOSS ROUND!");
+            } else {
+                snprintf(buf, sizeof(buf),
+                         "USE RECOVER MENU\nTO HEAL PARTNER!\nWIN RATE: %u%%",
+                         (unsigned)dark_win_rate(m));
+            }
             lv_label_set_text(s_info_lbl, buf);
             lv_obj_set_pos(s_info_lbl, 24, 68);
             lv_obj_remove_flag(s_info_lbl, LV_OBJ_FLAG_HIDDEN);
